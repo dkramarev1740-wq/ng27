@@ -1,0 +1,106 @@
+name: Greeting availability monitor
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/greeting-health.yml']
+  schedule:
+    - cron: '7,17,27,37,47,57 * 30,31 12 *'
+    - cron: '7,17,27,37,47,57 * 1 1 *'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: greeting-health
+  cancel-in-progress: false
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check static site, fallback and essential resources
+        run: |
+          python3 - <<'PY'
+          from datetime import datetime, timezone
+          import concurrent.futures, re, time, urllib.request, urllib.parse
+          if datetime.now(timezone.utc) >= datetime(2027,1,1,21,34,tzinfo=timezone.utc):
+              print("Holiday monitoring period has ended.")
+              raise SystemExit(0)
+
+          urls = {
+              "GitVerse": "https://ng27.gitverse.site/index.html",
+              "GitHub backup": "https://dkramarev1740-wq.github.io/ng27/",
+              "GitVerse short": "https://ng27.gitverse.site/",
+          }
+          words = ("целей и задач, которые зажигают и вдохновляют!", "Пусть счастье будет в приоритете весь год.", "До встречи в 2027 году!")
+          headers = {"User-Agent": "GreetingAvailability/1.0", "Cache-Control":"no-cache"}
+          def fetch(url, limit, ranged=False):
+              h = dict(headers)
+              if ranged:
+                  h["Range"] = "bytes=0-8191"
+              with urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=12) as res:
+                  if res.status not in (200,206):
+                      raise RuntimeError(f"status {res.status}")
+                  return res.read(limit), res.headers.get("Content-Type","").lower()
+
+          def asset(base, path, kind):
+              data, mime = fetch(urllib.parse.urljoin(base,path), 1048576 if kind == "js" else 8192, kind not in ("js","css"))
+              if not data:
+                  raise RuntimeError(f"{path}: empty")
+              if kind == "js":
+                  text = data.decode("utf-8")
+                  if "javascript" not in mime or any(word not in text for word in words[:2]):
+                      raise RuntimeError(f"{path}: wrong script or stale text ({mime})")
+              elif kind == "css":
+                  if "text/css" not in mime or b"{" not in data:
+                      raise RuntimeError(f"{path}: invalid CSS ({mime})")
+              elif kind == "jpg" and not data.startswith(bytes.fromhex("ffd8ff")):
+                  raise RuntimeError(f"{path}: invalid JPEG")
+              elif kind == "png" and not data.startswith(bytes.fromhex("89504e470d0a1a0a")):
+                  raise RuntimeError(f"{path}: invalid PNG")
+              elif kind == "svg" and b"<svg" not in data:
+                  raise RuntimeError(f"{path}: invalid SVG")
+              elif kind == "mp3" and not (data.startswith(b"ID3") or len(data)>1 and data[0]==255 and data[1]&224==224):
+                  raise RuntimeError(f"{path}: invalid MP3")
+              print(f"  PASS {path} ({mime})", flush=True)
+
+          def site(label, base):
+              started = time.monotonic()
+              data, mime = fetch(base, 65536)
+              html = data.decode("utf-8")
+              if "С Новым 2027 годом!" not in html or any(word not in html for word in words) or "Страница не найдена" in html:
+                  raise RuntimeError("incorrect HTML (soft 404 or stale greeting)")
+              if label != "GitVerse short" and "text/html" not in mime:
+                  raise RuntimeError(f"HTML MIME is {mime or 'missing'}")
+              if 'property="og:image"' not in html:
+                  raise RuntimeError("missing preview metadata")
+              print(f"PASS {label}: HTML {(time.monotonic()-started):.2f}s", flush=True)
+              if label == "GitVerse short":
+                  return
+              match = re.search(r'<script[^>]+src="([^"]+\.js)"', html)
+              style = re.search(r'<link[^>]+href="([^"]+\.css)"', html)
+              if not match or not style:
+                  raise RuntimeError("missing JS or CSS references")
+              targets = [(match.group(1),"js"),(style.group(1),"css"),
+                         ("assets/brand/nayada.svg","svg"),
+                         ("assets/final/nikita-nayada-2027.jpg","jpg"),
+                         ("assets/audio/greeting-melody.mp3","mp3"),
+                         ("assets/og/og-preview-1200x630.png","png")]
+              with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+                  list(pool.map(lambda item:asset(base,*item), targets))
+
+          failures=[]
+          for label,base in urls.items():
+              try:
+                  site(label,base)
+              except Exception as first:
+                  print(f"RECHECK {label}: {first}", flush=True)
+                  time.sleep(8)
+                  try:
+                      site(label,base)
+                  except Exception as second:
+                      failures.append((label,str(second)))
+          for label,err in failures:
+              print(f"FAIL {label}: {err}", flush=True)
+          if failures:
+              raise SystemExit(1)
+          print("PASS all monitored endpoints and assets")
+          PY
