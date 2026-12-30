@@ -56,6 +56,10 @@ jobs:
                   raise RuntimeError(f"{path}: invalid JPEG")
               elif kind == "png" and not data.startswith(bytes.fromhex("89504e470d0a1a0a")):
                   raise RuntimeError(f"{path}: invalid PNG")
+              elif kind == "webp" and not (data.startswith(b"RIFF") and data[8:12]==b"WEBP"):
+                  raise RuntimeError(f"{path}: invalid WebP")
+              elif kind == "font" and not data.startswith(b"wOF2"):
+                  raise RuntimeError(f"{path}: invalid WOFF2")
               elif kind == "svg" and b"<svg" not in data:
                   raise RuntimeError(f"{path}: invalid SVG")
               elif kind == "mp3" and not (data.startswith(b"ID3") or len(data)>1 and data[0]==255 and data[1]&224==224):
@@ -83,7 +87,18 @@ jobs:
                          ("assets/brand/nayada.svg","svg"),
                          ("assets/final/nikita-nayada-2027.jpg","jpg"),
                          ("assets/audio/greeting-melody.mp3","mp3"),
-                         ("assets/og/og-preview-1200x630.png","png")]
+                         ("assets/og/og-preview-1200x630.png","png"),
+                         ("assets/winter/portrait.webp","webp"),
+                         ("assets/winter/landscape.webp","webp"),
+                         ("assets/winter/tablet.webp","webp"),
+                         ("assets/cover/envelope-emblem.svg","svg"),
+                         ("assets/brand/credit-120.jpg","jpg"),
+                         ("assets/fonts/files/cormorant-garamond-cyrillic-600-normal.woff2","font"),
+                         ("assets/literata-cyrillic-wght-normal-DLqwHbi6.woff2","font"),
+                         ("assets/manrope-cyrillic-wght-normal-DfGDO6bq.woff2","font"),
+                         ("assets/audio/turn.mp3","mp3"),
+                         ("assets/audio/bell.mp3","mp3"),
+                         ("assets/audio/paper.mp3","mp3")]
               with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
                   list(pool.map(lambda item:asset(base,*item), targets))
 
