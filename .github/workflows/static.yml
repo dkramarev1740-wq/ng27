@@ -4,7 +4,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/static.yml'
-      - 'ng27-github-close-text-20261231.zip'
+      - 'ng27-github-final-fallback-20261231.zip'
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,7 +26,7 @@ jobs:
           persist-credentials: false
       - name: Extract verified static release
         run: |
-          unzip -q ng27-github-close-text-20261231.zip -d _site
+          unzip -q ng27-github-final-fallback-20261231.zip -d _site
           test -f _site/index.html
           test "$(find _site -type f | wc -l)" -eq 37
       - name: Setup Pages
