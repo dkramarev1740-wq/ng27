@@ -29,6 +29,24 @@ jobs:
           unzip -q ng27-github-final-fallback-20261231.zip -d _site
           test -f _site/index.html
           test "$(find _site -type f | wc -l)" -eq 37
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path('_site/index.html')
+          j = Path('_site/assets/index-DpZitOrY.js')
+          def revise(text):
+              for old, new in [('планов и задач, которые зажигают и вдохновляют', 'целей и задач, которые зажигают и вдохновляют'), ('Пусть счастье будет в приоритете весь 2027 год.', 'Пусть счастье будет в приоритете весь год.')]:
+                  assert text.count(old) == 1, old
+                  text = text.replace(old, new)
+              return text
+          html = revise(p.read_text(encoding='utf-8'))
+          js = revise(j.read_text(encoding='utf-8'))
+          assert js.count(', планов|') == 1
+          js = js.replace(', планов|', ', целей|')
+          j.with_name('index-fd5beb5.js').write_text(js, encoding='utf-8')
+          assert html.count('index-DpZitOrY.js') == 1
+          p.write_text(html.replace('index-DpZitOrY.js', 'index-fd5beb5.js'), encoding='utf-8')
+          PY
+          test -f _site/assets/index-fd5beb5.js
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Upload public files only
