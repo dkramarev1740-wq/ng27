@@ -1,11 +1,5 @@
 name: Greeting availability monitor
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/greeting-health.yml']
-  schedule:
-    - cron: '7,17,27,37,47,57 * 30,31 12 *'
-    - cron: '7,17,27,37,47,57 * 1 1 *'
   workflow_dispatch:
 permissions: {}
 concurrency:
